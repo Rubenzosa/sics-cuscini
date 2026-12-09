@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   deleteKit, sostituisciComponente, getStoricoSostituzioni,
-  aggiungiRevisione, getRevisioni, spostaKit, getStoricoSpostamenti,
+  aggiungiRevisione, getRevisioni, getStoricoSpostamenti,
   uploadAllegato, getAllegatiKit, deleteAllegato, mettiComponenteFuoriUso,
   eliminaVecchioCodice, getFotoComponenti,
 } from "../firebase/service";
@@ -12,12 +12,12 @@ import Documenti from "../components/Documenti";
 import FotoComponente from "../components/FotoComponente";
 import Cartellino from "../components/Cartellino";
 import MenuAzioni from "../components/MenuAzioni";
+import SpostaModal from "../components/SpostaModal";
 import { unisciStorico } from "../storico";
 import { gestoriSwipe } from "../swipe";
 import { suggerisciMatricola } from "../numerazione";
 
 const TIPI_COMP = ["CUSCINO 30X30","CUSCINO 35X35","CUSCINO 37X37","CUSCINO 38X38","CUSCINO 40X40","CUSCINO 45X45","CUSCINO 47X52","CUSCINO 48X58","CUSCINO 50X50","CUSCINO 55X55","CUSCINO 60X60","CUSCINO 65X65","CUSCINO 100X32","CENTRALINA","RIDUTTORE","TUBO","TUBO 2MT","TUBO 5MT","RUB. VALVOLARE"];
-const DISLOCAZIONI = ["Sede Centrale","Magazzino","Montepulciano","Montalcino","Poggibonsi","Piancastagnaio"];
 const DEST_LABEL = { fuori_uso:"Fuori uso", magazzino:"Magazzino", revisione:"In revisione" };
 const DEST_COLOR = {
   fuori_uso: { bg:"var(--red-bg)", color:"var(--red-text)" },
@@ -145,7 +145,6 @@ export default function KitDetail({ kits, reload }) {
   const [noteUscita, setNoteUscita] = useState("");
 
   const [formRev, setFormRev] = useState({ dataRevisione: oggiIso(), tecnico:"", ente:"", esito:"positivo", note:"", intervalloAnni: kit?.intervalloRevisioneAnni ?? "" });
-  const [formSpost, setFormSpost] = useState({ nuovoMezzo:"", nuovaTarga:"", nuovaDislocazione:"Sede Centrale", motivo:"" });
 
   useEffect(() => {
     if (!kit) return;
@@ -217,13 +216,6 @@ export default function KitDetail({ kits, reload }) {
     setSaving(false);
   }
 
-  async function handleSpostamento() {
-    if (!formSpost.nuovaTarga) { alert("Inserisci la targa del nuovo mezzo."); return; }
-    setSaving(true);
-    try { await spostaKit(kit.id, formSpost.nuovoMezzo, formSpost.nuovaTarga, formSpost.nuovaDislocazione, formSpost.motivo); await reload(); setModalSpost(false); getStoricoSpostamenti(kit.id).then(setStoricoSpost); }
-    catch (e) { alert("Errore: " + e.message); }
-    setSaving(false);
-  }
 
   const gruppi = [
     { titolo:"Cuscini", items: kit.componenti?.filter(c => c.tipo.startsWith("CUSCINO")) || [] },
@@ -250,7 +242,7 @@ export default function KitDetail({ kits, reload }) {
         <span style={{ flex:1 }}/>
         <button className="btn btn-success" onClick={() => setModalRev(true)}>+ Revisione</button>
         <MenuAzioni etichetta="⋯" voci={[
-          { label:"Sposta kit", onClick: () => setModalSpost(true) },
+          { label:"Sposta kit", onClick: () => setModalSpost("targa") },
           { label:"Modifica", onClick: () => navigate(`/kit/${kit.id}/modifica`) },
           { label:"Elimina kit", onClick: handleDelete, danger:true },
         ]}/>
@@ -258,13 +250,13 @@ export default function KitDetail({ kits, reload }) {
 
       {/* Testata compatta: chi è il kit + scadenza e componenti in una riga */}
       <div className="kit-hero">
-        <Cartellino grande numero={kit.numero} targa={kit.mezzo}/>
+        <span className="clic" role="button" tabIndex={0} title="Cambia targa" onClick={() => setModalSpost("targa")}><Cartellino grande numero={kit.numero} targa={kit.mezzo}/></span>
         <div className="kit-hero-mid">
           <div className="kit-hero-riga">
             <h1 className="kit-hero-nome">{kit.nome}</h1>
             <span className={`pill ${stato}`}>{statoLabel(stato)}</span>
           </div>
-          <div className="kit-hero-sub">{kit.dislocazione || "—"} · {kit.bar} bar</div>
+          <div className="kit-hero-sub"><span className="clic" role="button" tabIndex={0} title="Cambia dislocazione" onClick={() => setModalSpost("dislocazione")}>{kit.dislocazione || "—"}</span> · {kit.bar} bar</div>
           <div className="kit-hero-strip">
             Rev. {formatData(kit.dataRevisione)}
             {giorni !== null && <span className={giorni < 0 ? "neg" : giorni <= 90 ? "att" : undefined}> ({giorni < 0 ? `scaduta da ${Math.abs(giorni)} gg` : `fra ${giorni} gg`})</span>}
@@ -579,29 +571,9 @@ export default function KitDetail({ kits, reload }) {
       )}
 
       {modalSpost && (
-        <div className="modal-overlay">
-          <div className="modal">
-            <div className="modal-header">
-              <span className="modal-title">Sposta Kit {kit.numero} — {kit.nome}</span>
-              <button className="modal-close" onClick={() => setModalSpost(false)}>✕</button>
-            </div>
-            <div className="section-blue" style={{ marginBottom:16 }}>
-              <div className="section-label blue">Posizione attuale</div>
-              <div style={{ fontWeight:700 }}>{kit.mezzo}</div>
-              <div style={{ fontSize:12, color:"var(--text2)", marginTop:2 }}>Dislocazione: {kit.dislocazione||"—"}</div>
-            </div>
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
-              <div className="form-group"><label>Nuovo mezzo (tipo)</label><input value={formSpost.nuovoMezzo} onChange={e => setFormSpost(p => ({...p, nuovoMezzo:e.target.value}))} placeholder="es. APS 120"/></div>
-              <div className="form-group"><label>Nuova targa</label><input value={formSpost.nuovaTarga} onChange={e => setFormSpost(p => ({...p, nuovaTarga:e.target.value}))} placeholder="es. VF 29453"/></div>
-              <div className="form-group"><label>Nuova dislocazione</label><select value={formSpost.nuovaDislocazione} onChange={e => setFormSpost(p => ({...p, nuovaDislocazione:e.target.value}))}>{DISLOCAZIONI.map(d => <option key={d} value={d}>{d}</option>)}</select></div>
-              <div className="form-group"><label>Motivo spostamento</label><input value={formSpost.motivo} onChange={e => setFormSpost(p => ({...p, motivo:e.target.value}))} placeholder="es. Mezzo in manutenzione"/></div>
-            </div>
-            <div style={{ display:"flex", justifyContent:"flex-end", gap:10, marginTop:20 }}>
-              <button className="btn btn-secondary" onClick={() => setModalSpost(false)}>Annulla</button>
-              <button className="btn btn-primary" onClick={handleSpostamento} disabled={saving}>{saving?"Salvataggio...":"Conferma spostamento"}</button>
-            </div>
-          </div>
-        </div>
+        <SpostaModal item={kit} tipo="kit" campo={modalSpost}
+          onClose={() => setModalSpost(false)}
+          onDone={async () => { await reload(); getStoricoSpostamenti(kit.id).then(setStoricoSpost); }}/>
       )}
     </div>
   );

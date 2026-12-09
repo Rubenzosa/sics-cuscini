@@ -1556,3 +1556,7 @@ tr:hover td { background: var(--bg3); cursor: pointer; }
     background: var(--bg); box-shadow: 0 -4px 12px rgba(0,0,0,.12);
   }
 }
+
+/* elemento cliccabile per cambio rapido targa/dislocazione */
+.clic { cursor: pointer; }
+.kit-hero-sub .clic { text-decoration: underline dotted; }
