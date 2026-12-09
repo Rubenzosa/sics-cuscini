@@ -90,7 +90,7 @@ export default function KitView({ kits, gruppiTaglio, sistema, reload }) {
         <div className="reg">
           <KitAccordion item={aperto} sistema={sistema}
             stato={calcStato(aperto)} giorni={giorniAllaScadenza(scad)} scad={scad}
-            open onToggle={() => setOpenId(null)} />
+            open onToggle={() => setOpenId(null)} reload={reload} />
         </div>
       </div>
     );
@@ -218,7 +218,7 @@ export default function KitView({ kits, gruppiTaglio, sistema, reload }) {
                   <KitAccordion key={it.id} item={it} sistema={sistema} vista={vista}
                     stato={st} giorni={giorniAllaScadenza(scad)} scad={scad}
                     open={openId === it.id}
-                    onToggle={() => setOpenId(openId === it.id ? null : it.id)} />
+                    onToggle={() => setOpenId(openId === it.id ? null : it.id)} reload={reload} />
                 );
               })}
             </React.Fragment>

@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { statoLabel, statoLabelBreve, formatData, componentiFuoriUso, componentiNonOperativiGT, componenteAttivoGT } from "../utils";
 import Cartellino from "./Cartellino";
+import SpostaModal from "./SpostaModal";
 
 // vista "targa": al posto della scadenza mostra composizione del kit (n. componenti · bar/marca).
-export default function KitAccordion({ item, sistema, stato, giorni, scad, open, onToggle, vista }) {
+export default function KitAccordion({ item, sistema, stato, giorni, scad, open, onToggle, vista, reload }) {
+  const [spost, setSpost] = useState(false); // false | "targa" | "dislocazione"
   const isTaglio = sistema === "taglio";
   const detailPath = isTaglio ? `/gruppi-taglio/${item.id}` : `/kit/${item.id}`;
   const comps = item.componenti || [];
@@ -56,8 +58,8 @@ export default function KitAccordion({ item, sistema, stato, giorni, scad, open,
       {open && (
         <div className="reg-panel">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 8, marginBottom: 14 }}>
-            <Field label="Mezzo" value={item.mezzo || "—"} />
-            <Field label="Dislocazione" value={item.dislocazione || "—"} />
+            <Field label="Mezzo" value={item.mezzo || "—"} onClick={() => setSpost("targa")} />
+            <Field label="Dislocazione" value={item.dislocazione || "—"} onClick={() => setSpost("dislocazione")} />
             <Field label="Prossima revisione" value={formatData(scad)} />
             <Field label="Stato" value={statoLabel(stato)} />
           </div>
@@ -96,15 +98,21 @@ export default function KitAccordion({ item, sistema, stato, giorni, scad, open,
           </div>
         </div>
       )}
+
+      {spost && (
+        <SpostaModal item={item} tipo={isTaglio ? "gt" : "kit"} campo={spost}
+          onClose={() => setSpost(false)}
+          onDone={async () => { if (reload) await reload(); }}/>
+      )}
     </div>
   );
 }
 
-function Field({ label, value }) {
+function Field({ label, value, onClick }) {
   return (
-    <div style={{ background: "var(--bg3)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "10px 12px" }}>
+    <div className={onClick ? "clic" : undefined} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} title={onClick ? "Tocca per cambiare" : undefined} onClick={onClick} style={{ background: "var(--bg3)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: "10px 12px" }}>
       <div style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase", letterSpacing: ".05em", color: "var(--text3)", marginBottom: 3 }}>{label}</div>
-      <div style={{ fontSize: 13, fontWeight: 700 }}>{value}</div>
+      <div style={{ fontSize: 13, fontWeight: 700 }}>{value}{onClick && <span style={{ color: "var(--text3)", fontWeight: 400 }}> ✎</span>}</div>
     </div>
   );
 }
