@@ -1,13 +1,14 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { deleteGruppoTaglio, aggiungiRevisioneGT, getRevisioniGT, getManutenzioniGT, aggiungiManutenzioneGT, cambiaStatoComponenteGT, getStatiComponentiGT, getFotoComponenti } from "../firebase/service";
+import { deleteGruppoTaglio, aggiungiRevisioneGT, getRevisioniGT, getManutenzioniGT, aggiungiManutenzioneGT, cambiaStatoComponenteGT, getStatiComponentiGT, getFotoComponenti, getStoricoSpostamenti } from "../firebase/service";
 import { calcolaStatoGT, statoLabel, prossimaRevisioneGT, formatData, giorniAllaScadenza, sistemaBadge, oggiIso, componenteAttivoGT, componentiNonOperativiGT, riepilogoFermiComponente } from "../utils";
 import { fotoDelComponente } from "../foto";
 import Documenti from "../components/Documenti";
 import FotoComponente from "../components/FotoComponente";
 import Cartellino from "../components/Cartellino";
 import MenuAzioni from "../components/MenuAzioni";
+import SpostaModal from "../components/SpostaModal";
 import { unisciStorico } from "../storico";
 import { gestoriSwipe } from "../swipe";
 
@@ -41,6 +42,8 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
   const [manutenzioni, setManutenzioni] = useState([]);
   const [modalRev, setModalRev]   = useState(false);
   const [modalMan, setModalMan]   = useState(false);
+  const [modalSpost, setModalSpost] = useState(false); // false | "targa" | "dislocazione"
+  const [storicoSpost, setStoricoSpost] = useState([]);
   const [saving, setSaving]       = useState(false);
   const [statiComp, setStatiComp] = useState([]);
   const [fotoComp, setFotoComp] = useState([]);
@@ -53,6 +56,7 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
   useEffect(() => {
     if (!gt) return;
     getRevisioniGT(gt.id).then(setRevisioni);
+    getStoricoSpostamenti(gt.id).then(setStoricoSpost);
     getManutenzioniGT(gt.id).then(setManutenzioni);
     getStatiComponentiGT(gt.id).then(setStatiComp);
     getFotoComponenti(gt.id).then(setFotoComp);
@@ -76,6 +80,7 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
     { tipo:"revisione",    voci: revisioni,    data: v => v.dataRevisione },
     { tipo:"manutenzione", voci: manutenzioni, data: v => v.data },
     { tipo:"stato",        voci: statiComp,    data: v => v.data },
+    { tipo:"spostamento",  voci: storicoSpost, data: v => v.data },
   ]);
   const storicoFiltrato = filtroStorico === "tutto" ? storico : storico.filter(e => e.tipo === filtroStorico);
 
@@ -149,6 +154,7 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
         <button className="btn btn-success" onClick={() => setModalRev(true)}>+ Revisione</button>
         <MenuAzioni etichetta="⋯" voci={[
           { label:"+ Manutenzione", onClick: () => setModalMan(true) },
+          { label:"Sposta gruppo", onClick: () => setModalSpost("targa") },
           { label:"Modifica", onClick: () => navigate(`/gruppi-taglio/${gt.id}/modifica`) },
           { label:"Elimina gruppo", onClick: handleDelete, danger:true },
         ]}/>
@@ -156,13 +162,13 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
 
       {/* Testata compatta: chi è il gruppo + scadenza e componenti in una riga */}
       <div className="kit-hero">
-        <Cartellino grande numero={gt.numero} targa={gt.mezzo}/>
+        <span className="clic" role="button" tabIndex={0} title="Cambia targa" onClick={() => setModalSpost("targa")}><Cartellino grande numero={gt.numero} targa={gt.mezzo}/></span>
         <div className="kit-hero-mid">
           <div className="kit-hero-riga">
             <h1 className="kit-hero-nome">{gt.nome}</h1>
             <span className={`pill ${stato}`}>{statoLabel(stato)}</span>
           </div>
-          <div className="kit-hero-sub">{gt.dislocazione || "—"} · {gt.marca || "—"} · {badge.label}</div>
+          <div className="kit-hero-sub"><span className="clic" role="button" tabIndex={0} title="Cambia dislocazione" onClick={() => setModalSpost("dislocazione")}>{gt.dislocazione || "—"}</span> · {gt.marca || "—"} · {badge.label}</div>
           <div className="kit-hero-strip">
             Rev. {proxRev && proxRev !== "NO REVISIONE" ? formatData(proxRev) : proxRev || "—"}
             {giorni !== null && <span className={giorni < 0 ? "neg" : giorni <= 90 ? "att" : undefined}> ({giorni < 0 ? `scaduta da ${Math.abs(giorni)} gg` : `fra ${giorni} gg`})</span>}
@@ -431,7 +437,7 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
         <div className="card">
           <div className="card-header">
             <span className="storico-filtri">
-              {[["tutto","Tutto"],["revisione","Revisioni"],["manutenzione","Manutenzioni"],["stato","Stato componenti"]].map(([k,l]) => (
+              {[["tutto","Tutto"],["revisione","Revisioni"],["manutenzione","Manutenzioni"],["stato","Stato componenti"],["spostamento","Spostamenti"]].map(([k,l]) => (
                 <button key={k} type="button" aria-pressed={filtroStorico===k}
                   className={filtroStorico===k ? "vista-btn on" : "vista-btn"} onClick={() => setFiltroStorico(k)}>{l}</button>
               ))}
@@ -458,6 +464,12 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
                     <div className="timeline-date"><span className="storico-tipo man">Manutenzione</span> {formatData(v.data)}</div>
                     <div className="timeline-title">{v.tipo}{v.componenteInteressato ? ` · ${v.componenteInteressato}` : ""}</div>
                     <div className="timeline-sub">{[v.olio && `Olio ${v.olio}`, v.candela && `Candela ${v.candela}`, v.note].filter(Boolean).join(" — ") || "—"}</div>
+                  </>}
+                  {tipo === "spostamento" && <>
+                    <div className="timeline-dot gray"/>
+                    <div className="timeline-date"><span className="storico-tipo spost">Spostamento</span> {formatData(v.data)}</div>
+                    <div className="timeline-title">{v.dislocazionePrecedente} → {v.nuovaDislocazione}</div>
+                    <div className="timeline-sub">{v.mezzoPrecedente} → {v.nuovaTarga}{v.motivo?` — ${v.motivo}`:""}</div>
                   </>}
                   {tipo === "stato" && <>
                     <div className={`timeline-dot ${v.stato==="attivo"?"green":v.stato==="fuori_servizio"?"red":"amber"}`} style={{ animation:"none" }}/>
@@ -602,6 +614,12 @@ export default function GruppiTaglioDetail({ gruppi, reload }) {
       )}
 
       {/* MODAL MANUTENZIONE */}
+      {modalSpost && (
+        <SpostaModal item={gt} tipo="gt" campo={modalSpost}
+          onClose={() => setModalSpost(false)}
+          onDone={async () => { await reload(); getStoricoSpostamenti(gt.id).then(setStoricoSpost); }}/>
+      )}
+
       {modalMan && (
         <div className="modal-overlay">
           <div className="modal" style={{ maxWidth:500 }}>

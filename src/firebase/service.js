@@ -129,8 +129,8 @@ export async function getRevisioni(kitId) {
 }
 
 // ─── SPOSTAMENTO KIT ────────────────────────────────────
-export async function spostaKit(kitId, nuovoMezzo, nuovaTarga, nuovaDislocazione, motivo) {
-  const kitSnap = await getDoc(doc(db, KITS, kitId));
+export async function spostaKit(kitId, nuovoMezzo, nuovaTarga, nuovaDislocazione, motivo, coll = KITS) { // coll="gruppi_taglio" sposta un gruppo taglio (stesso storico)
+  const kitSnap = await getDoc(doc(db, coll, kitId));
   if (!kitSnap.exists()) throw new Error("Kit non trovato");
   const kit = kitSnap.data();
   await addDoc(collection(db, STORICO_SPOST), {
@@ -143,7 +143,7 @@ export async function spostaKit(kitId, nuovoMezzo, nuovaTarga, nuovaDislocazione
     data: new Date().toISOString(),
     timestamp: serverTimestamp(),
   });
-  await updateDoc(doc(db, KITS, kitId), {
+  await updateDoc(doc(db, coll, kitId), {
     mezzo: nuovaTarga,
     tipoMezzo: nuovoMezzo,
     dislocazione: nuovaDislocazione,
